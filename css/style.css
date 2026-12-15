@@ -206,7 +206,7 @@ h1 {
 .qnum-big.long { font-size: 112px; }
 .qnum-of { font-size: 15px; color: var(--ink-3); font-weight: 600; margin-top: 8px; }
 .qnum-of span { font-family: var(--mono); }
-.qnum-horn { width: 110px; height: 74px; color: var(--gold); margin-top: 40px; overflow: visible; }
+.qnum-horn-x { width: 110px; height: 74px; color: var(--gold); margin-top: 40px; overflow: visible; }
 .qnum-horn use { stroke-dasharray: 400; stroke-dashoffset: 400; }
 .qbody.in .qnum-horn use { animation: draw 1.4s .3s var(--ease-io) forwards; }
 .qnum-src { position: absolute; left: 0; bottom: 0; font-size: 12px; color: var(--ink-3); }
@@ -405,6 +405,73 @@ h1 {
 }
 .curtain-label:empty { display: none; }
 
+/* ===== Басты бет: тақырып ===== */
+h1 em { font-style: italic; color: var(--blue); }
+
+/* ===== Пән таңдау ===== */
+.pick-left { position: absolute; left: 84px; top: 64px; bottom: 50px; width: 560px; display: flex; flex-direction: column; }
+.pick-title { font-family: var(--serif); font-weight: 700; font-size: 64px; line-height: 1; letter-spacing: -1px; margin: 14px 0 22px; }
+.subj-list { list-style: none; overflow-y: auto; display: grid; gap: 10px; padding: 4px 10px 10px 2px; align-content: start; }
+.subj-list::-webkit-scrollbar { width: 6px; }
+.subj-list::-webkit-scrollbar-thumb { background: var(--paper-3); border-radius: 3px; }
+.subj {
+  width: 100%; text-align: left;
+  display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 14px;
+  padding: 14px 18px 14px 16px; border-radius: 14px;
+  border: 2px solid var(--ink); background: rgba(255, 252, 245, .55);
+  box-shadow: 4px 4px 0 var(--ink);
+  transition: transform .18s var(--ease), box-shadow .18s var(--ease), background .25s, color .25s;
+}
+.s-pick.active .subj { animation: optIn .55s var(--ease) both; animation-delay: var(--d, 0s); }
+.subj:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+.subj .s-n { font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 34px; line-height: 1; font-variant-numeric: lining-nums; }
+.subj .s-t { font-weight: 700; font-size: 18px; line-height: 1.25; }
+.subj .s-c { display: block; font-weight: 500; font-size: 13px; color: var(--ink-3); margin-top: 3px; }
+.subj .s-best { font-family: var(--mono); font-size: 13px; font-weight: 700; padding: 4px 9px; border-radius: 7px; background: var(--paper-2); color: var(--ink-2); white-space: nowrap; }
+.subj .s-best:empty { display: none; }
+.subj.on { background: var(--ink); color: var(--paper); box-shadow: 4px 4px 0 var(--gold); }
+.subj.on .s-c { color: rgba(242, 232, 213, .65); }
+.subj.on .s-n { color: var(--gold); }
+.subj.on .s-best { background: var(--gold); color: var(--ink); }
+
+.pick-right {
+  position: absolute; right: 70px; top: 64px; width: 520px;
+  border-left: 2px solid var(--ink); padding-left: 44px;
+}
+.pick-subj { font-family: var(--serif); font-weight: 700; font-size: 46px; line-height: 1.02; letter-spacing: -.5px; margin-top: 14px; min-height: 94px; }
+.pick-subj.swap { animation: rise .5s var(--ease); }
+.pick-desc { font-size: 16px; line-height: 1.5; color: var(--ink-2); margin-top: 10px; min-height: 48px; }
+.s-pick .setup { margin-top: 22px; display: grid; gap: 12px; }
+.timer-note { font-size: 13.5px; line-height: 1.5; color: var(--ink-3); margin-top: 16px; max-width: 440px; }
+.pick-actions { display: flex; align-items: center; gap: 18px; margin-top: 4px; }
+.pick-actions .start { margin-top: 24px; font-size: 20px; padding: 18px 26px 18px 32px; }
+
+/* ===== Таймер ===== */
+.timer { position: relative; width: 112px; height: 112px; margin-top: 34px; }
+.timer svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.t-bg { fill: none; stroke: var(--paper-2); stroke-width: 9; }
+.t-fg { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 100 100; transition: stroke .3s; }
+.t-num { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; font-weight: 700; }
+.timer.warn .t-fg { stroke: var(--gold); }
+.timer.danger .t-fg { stroke: var(--bad); }
+.timer.danger .t-num { color: var(--bad); animation: tick 1s ease-in-out infinite; }
+.timer.stopped { opacity: .45; }
+.timer.off { display: none; }
+@keyframes tick { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } }
+.t-level { margin-top: 12px; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 7px; color: var(--ink-2); }
+.t-level i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--paper-3); }
+.t-level i.f { background: var(--ink); }
+.t-level:empty { display: none; }
+
+/* формула-суреттер */
+.fx { height: 1.4em; vertical-align: middle; margin: 0 .12em; max-width: 100%; }
+.opt .txt .fx { max-height: 104px; }
+.opts.cols { grid-template-columns: 1fr 1fr; }
+.opts.cols li:last-child:nth-child(odd) { grid-column: span 2; }
+.portrait .opts.cols { grid-template-columns: 1fr; }
+.portrait .opts.cols li:last-child:nth-child(odd) { grid-column: auto; }
+.rv .fx { max-height: 80px; }
+
 /* ===== Телефон (тік экран, сахна 720×1280) ===== */
 .portrait .intro-art { right: auto; left: 90px; top: calc(20px + var(--py, 0px)); transform: scale(.82); transform-origin: top center; }
 .portrait .intro-left { left: 56px; top: calc(480px + var(--py, 0px)); width: 608px; }
@@ -424,7 +491,16 @@ h1 {
 .portrait .qnum { width: auto; display: flex; align-items: baseline; gap: 16px; }
 .portrait .qnum-big { font-size: 96px; }
 .portrait .qnum-big.long { font-size: 96px; }
-.portrait .qnum-horn, .portrait .qnum-src { display: none; }
+.portrait .qnum-src { display: none; }
+.portrait .qnum { align-items: center; }
+.portrait .timer { margin: 0 0 0 auto; width: 92px; height: 92px; }
+.portrait .t-level { margin: 0; order: 3; }
+.portrait .pick-left { left: 48px; right: 48px; top: calc(40px + var(--py, 0px) * .3); bottom: auto; width: auto; max-height: 640px; }
+.portrait .pick-title { font-size: 60px; }
+.portrait .subj .s-t { font-size: 21px; }
+.portrait .pick-right { left: 48px; right: 48px; width: auto; top: auto; bottom: calc(40px + var(--py, 0px) * .3); border-left: 0; border-top: 2px solid var(--ink); padding: 22px 0 0; }
+.portrait .pick-subj { font-size: 40px; min-height: 0; }
+.portrait .seg button { padding: 11px 18px; font-size: 17px; }
 .portrait .qtext { font-size: 32px; }
 .portrait .qtext.m { font-size: 28px; }
 .portrait .qtext.s { font-size: 24px; }

@@ -4,13 +4,16 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const pad = (n) => String(n).padStart(2, '0');
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-  const ALL = window.QUESTIONS.map((q, i) => ({ id: i + 1, q: q.q, o: q.o }));
+  const SUBJECTS = (window.SUBJECTS || []).map((s) => ({
+    ...s,
+    questions: s.questions.map((q, i) => ({ id: i + 1, ...q })),
+  }));
 
   const stage = $('#stage');
-  const screens = { intro: $('#intro'), quiz: $('#quiz'), result: $('#result') };
+  const screens = { intro: $('#intro'), pick: $('#pick'), quiz: $('#quiz'), result: $('#result') };
 
   /* ---------- Сахнаны масштабтау ---------- */
-  // Альбомдық экранда 1280×720, телефонда (тік) 720×1280
+  // Альбомдық экранда 1280×720, телефонда (тік) 720×(1280+)
   function fit() {
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     const portrait = vh > vw * 1.1;
@@ -27,11 +30,39 @@
   window.addEventListener('resize', fit);
   fit();
 
+  /* ---------- Мәтін + формула-суреттер ---------- */
+  // «⟦img:math/q5.png⟧» белгісі сурет ретінде шығады
+  const IMG_RE = /⟦img:([^⟧]+)⟧/g;
+  function rich(el, str) {
+    el.textContent = '';
+    let last = 0;
+    for (const m of str.matchAll(IMG_RE)) {
+      if (m.index > last) el.append(str.slice(last, m.index));
+      const img = document.createElement('img');
+      img.className = 'fx';
+      img.src = 'img/' + m[1];
+      img.alt = 'формула';
+      img.decoding = 'async';
+      // суреттер 200 dpi-мен жасалған: экранда жартысындай өлшемде көрсетеміз
+      const size = () => { img.style.height = `${Math.round(img.naturalHeight * 0.5)}px`; };
+      if (img.complete && img.naturalHeight) size(); else img.addEventListener('load', size, { once: true });
+      el.append(img);
+      last = m.index + m[0].length;
+    }
+    if (last < str.length) el.append(str.slice(last));
+  }
+  const plainLen = (str) => str.replace(IMG_RE, '').length + (str.match(IMG_RE) || []).length * 30;
+
   /* ---------- Күй ---------- */
-  const settings = { count: 100, order: 'seq' };
-  let run = null; // { list, idx, score, streak, best, answered, wrong[], started }
+  const settings = { subject: 0, count: 0, order: 'seq', timer: true };
+  let run = null;
   let current = 'intro';
   let busy = false;
+
+  const store = {
+    get(id) { try { return JSON.parse(localStorage.getItem('quiz-best-' + id)); } catch { return null; } },
+    set(id, v) { try { localStorage.setItem('quiz-best-' + id, JSON.stringify(v)); } catch {} },
+  };
 
   function shuffle(a) {
     a = a.slice();
@@ -42,14 +73,32 @@
     return a;
   }
 
-  // Нұсқаларды араластырамыз: құжатта дұрыс жауап әрқашан бірінші.
+  // Нұсқаларды араластырамыз: файлда дұрыс жауап әрқашан бірінші (o[0]).
   // «Барлық жауаптар дұрыс» сияқты нұсқалар соңында тұрады.
-  function prepare(q) {
+  function prepare(q, subj) {
     const opts = q.o.map((text, i) => ({ text, right: i === 0 }));
-    const isMeta = (t) => /^(барлық|жоғарыдағы|барлығы|бәрі)/i.test(t.text.trim());
+    const isMeta = (o) => /^(барлық|жоғарыдағы|барлығы|бәрі|дұрыс жауап жоқ)/i.test(o.text.trim());
     const meta = opts.filter(isMeta);
     const rest = shuffle(opts.filter((o) => !isMeta(o)));
-    return { ...q, opts: rest.concat(meta) };
+    return { ...q, opts: rest.concat(meta), time: timeFor(q, subj) };
+  }
+
+  /* ---------- Күрделілікке қарай уақыт ---------- */
+  function timeFor(q, subj) {
+    if (q.t) return q.t;
+    const chars = plainLen(q.q) + q.o.reduce((s, o) => s + plainLen(o), 0);
+    let sec = 10 + chars / 13;
+    if (/емес|жатпайды|қате|дұрыс емес/i.test(q.q)) sec += 5;
+    if (q.o.some((o) => /^барлық|^жоғарыдағы/i.test(o))) sec += 5;
+    sec += subj.extraTime || 0;
+    sec = Math.ceil(sec / 5) * 5;
+    return Math.max(15, Math.min(150, sec));
+  }
+  function levelOf(sec, subj) {
+    const base = subj.extraTime || 0;
+    if (sec <= 25 + base) return [1, 'жеңіл'];
+    if (sec <= 40 + base) return [2, 'орташа'];
+    return [3, 'күрделі'];
   }
 
   /* ---------- Экран ауыстыру: «перде» ---------- */
@@ -89,20 +138,81 @@
   }
 
   /* ---------- Басты бет ---------- */
-  function bindSeg(seg, key, attr, cast) {
+  const totalQ = SUBJECTS.reduce((s, x) => s + x.questions.length, 0);
+  $('#intro-meta').textContent = `${SUBJECTS.length} пән`;
+  $('#intro-total').textContent = `${totalQ} сұрақ`;
+  $$('.intro-art .tag').forEach((t, i) => {
+    const s = SUBJECTS[i];
+    if (s) t.textContent = s.short || s.title; else t.remove();
+  });
+  $('#start').addEventListener('click', () => {
+    if (busy) return;
+    transition('', () => { renderPick(); show('pick'); });
+  });
+
+  /* ---------- Пән таңдау ---------- */
+  const list = $('#subj-list');
+  function bestLabel(s) {
+    const b = store.get(s.id);
+    return b ? `${b.pct}%` : '';
+  }
+  function renderPick() {
+    list.innerHTML = '';
+    SUBJECTS.forEach((s, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.className = 'subj' + (i === settings.subject ? ' on' : '');
+      b.style.setProperty('--d', `${0.2 + i * 0.07}s`);
+      b.innerHTML = `<span class="s-n">${pad(i + 1)}</span><span class="s-t"><span class="s-name"></span><span class="s-c">${s.questions.length} сұрақ</span></span><span class="s-best" title="Ең жақсы нәтиже"></span>`;
+      $('.s-name', b).textContent = s.title;
+      $('.s-best', b).textContent = bestLabel(s);
+      b.addEventListener('click', () => selectSubject(i));
+      li.append(b);
+      list.append(li);
+    });
+    selectSubject(settings.subject, true);
+  }
+  function selectSubject(i, initial = false) {
+    settings.subject = i;
+    const s = SUBJECTS[i];
+    $$('.subj', list).forEach((b, k) => b.classList.toggle('on', k === i));
+    const name = $('#pick-subj');
+    name.textContent = s.title;
+    if (!initial) { name.classList.remove('swap'); void name.offsetWidth; name.classList.add('swap'); }
+    $('#pick-desc').textContent = s.desc || '';
+    // сұрақ саны
+    const n = s.questions.length;
+    const seg = $('#count-seg');
+    seg.innerHTML = '';
+    const opts = [10, 25, 50].filter((x) => x < n).map((x) => [x, String(x)]);
+    opts.push([n, `Барлығы · ${n}`]);
+    if (!opts.some(([v]) => v === settings.count)) settings.count = n;
+    opts.forEach(([v, label]) => {
+      const b = document.createElement('button');
+      b.dataset.v = v; b.textContent = label; b.setAttribute('role', 'radio');
+      if (v === settings.count) b.classList.add('on');
+      seg.append(b);
+    });
+  }
+  function bindSeg(seg, apply) {
     seg.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       $$('button', seg).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
-      settings[key] = cast(b.dataset[attr]);
+      apply(b.dataset.v);
     });
   }
-  bindSeg($('#count-seg'), 'count', 'n', Number);
-  bindSeg($('#order-seg'), 'order', 'o', String);
+  bindSeg($('#count-seg'), (v) => { settings.count = Number(v); });
+  bindSeg($('#order-seg'), (v) => { settings.order = v; });
+  bindSeg($('#timer-seg'), (v) => { settings.timer = v === 'on'; });
+  $('#pick-back').addEventListener('click', () => { if (!busy) transition('', () => show('intro')); });
 
   function startRun(questions, label) {
-    const list = questions.map(prepare);
-    run = { list, idx: 0, score: 0, streak: 0, best: 0, answered: false, wrong: [], started: Date.now() };
+    const subj = SUBJECTS[settings.subject];
+    const prepared = questions.map((q) => prepare(q, subj));
+    run = { subj, list: prepared, idx: 0, score: 0, streak: 0, best: 0, answered: false, wrong: [], started: Date.now() };
+    $('#brand-name').textContent = subj.title;
+    $('#timer').classList.toggle('off', !settings.timer);
     transition(label, () => {
       show('quiz');
       $('#score').textContent = '0';
@@ -111,12 +221,44 @@
     });
   }
 
-  $('#start').addEventListener('click', () => {
+  $('#go').addEventListener('click', () => {
     if (busy) return;
-    let qs = settings.order === 'rnd' ? shuffle(ALL) : ALL.slice();
+    const subj = SUBJECTS[settings.subject];
+    let qs = settings.order === 'rnd' ? shuffle(subj.questions) : subj.questions.slice();
     qs = qs.slice(0, settings.count);
     startRun(qs, 'Бастадық!');
   });
+
+  /* ---------- Таймер ---------- */
+  const timer = { raf: 0, t0: 0, total: 0, stopped: true };
+  const tFg = $('#t-fg'), tNum = $('#t-num'), tBox = $('#timer');
+  function startTimer(sec) {
+    stopTimer();
+    if (!settings.timer) return;
+    timer.total = sec * 1000;
+    timer.t0 = performance.now() + 450; // кіру анимациясы біткенше күтеміз
+    timer.stopped = false;
+    tBox.classList.remove('warn', 'danger', 'stopped');
+    const step = (now) => {
+      if (timer.stopped) return;
+      const left = Math.max(0, timer.total - Math.max(0, now - timer.t0));
+      const k = left / timer.total;
+      tFg.style.strokeDasharray = `${k * 100} 100`;
+      const s = Math.ceil(left / 1000);
+      if (tNum.textContent !== String(s)) tNum.textContent = s;
+      tBox.classList.toggle('warn', k <= 0.5 && s > 5);
+      tBox.classList.toggle('danger', s <= 5);
+      if (left <= 0) { timer.stopped = true; timeUp(); return; }
+      timer.raf = requestAnimationFrame(step);
+    };
+    timer.raf = requestAnimationFrame(step);
+  }
+  function stopTimer() {
+    timer.stopped = true;
+    cancelAnimationFrame(timer.raf);
+    tBox.classList.add('stopped');
+    tBox.classList.remove('danger');
+  }
 
   /* ---------- Сұрақ ---------- */
   const qbody = $('#qbody');
@@ -134,18 +276,27 @@
     num.textContent = pad(run.idx + 1);
     num.classList.toggle('long', run.idx + 1 >= 100);
     $('#qtotal').textContent = `/ ${pad(total)}`;
-    $('#qsrc').textContent = `№ ${q.id} құжатта`;
+    $('#qsrc').textContent = `№ ${q.n || q.id} файлда`;
     $('#track-fill').style.width = `${(run.idx / total) * 100}%`;
 
+    // күрделілік
+    const [lvl, lname] = levelOf(q.time, run.subj);
+    $('#t-level').innerHTML = settings.timer ? `${[1, 2, 3].map((k) => `<i class="${k <= lvl ? 'f' : ''}"></i>`).join('')} ${lname}` : '';
+    tNum.textContent = q.time;
+    tFg.style.strokeDasharray = '100 100';
+
     // Мәтін ұзындығына қарай өлшем
-    const len = q.q.length + q.opts.reduce((s, o) => s + o.text.length, 0);
-    const longest = Math.max(...q.opts.map((o) => o.text.length));
+    const len = plainLen(q.q) + q.opts.reduce((s, o) => s + plainLen(o.text), 0);
+    const longest = Math.max(...q.opts.map((o) => plainLen(o.text)));
     const size = len > 380 || longest > 110 ? 's' : len > 250 || longest > 70 ? 'm' : '';
     const qt = $('#qtext');
-    qt.className = 'qtext reveal-q ' + (q.q.length > 150 ? 's' : q.q.length > 90 ? 'm' : '');
+    const ql = plainLen(q.q);
+    qt.className = 'qtext reveal-q ' + (ql > 150 ? 's' : ql > 90 ? 'm' : '');
     qt.style.setProperty('--d', '.05s');
-    qt.textContent = q.q;
-    optsEl.className = 'opts ' + size;
+    rich(qt, q.q);
+    // формула-нұсқалар екі бағанда — биік матрицалар сыйып кетуі үшін
+    const imgOpts = q.opts.some((o) => o.text.includes('⟦img:'));
+    optsEl.className = 'opts ' + size + (imgOpts ? ' cols' : '');
 
     optsEl.innerHTML = '';
     q.opts.forEach((o, i) => {
@@ -156,7 +307,7 @@
       b.dataset.i = i;
       b.innerHTML = `<span class="letter">${LETTERS[i]}</span><span class="txt"></span>
         <svg class="mark" viewBox="0 0 28 28"><path d="${o.right ? 'M6 15 L12 21 L23 8' : 'M8 8 L20 20 M20 8 L8 20'}"/></svg>`;
-      $('.txt', b).textContent = o.text;
+      rich($('.txt', b), o.text);
       b.addEventListener('click', () => answer(i));
       li.appendChild(b);
       optsEl.appendChild(li);
@@ -169,6 +320,7 @@
     qbody.classList.remove('in', 'settled');
     void qbody.offsetWidth; // анимацияны қайта іске қосу
     qbody.classList.add('in');
+    startTimer(q.time);
   }
 
   function setStreak(n) {
@@ -176,12 +328,14 @@
     $('#streak').classList.toggle('hot', n >= 3);
   }
 
+  // i = таңдалған нұсқа; -1 = уақыт бітті
   function answer(i) {
     if (!run || run.answered || busy || current !== 'quiz') return;
     const q = run.list[run.idx];
     const btns = $$('.opt', optsEl);
     if (i >= btns.length) return;
     run.answered = true;
+    stopTimer();
     optsEl.classList.add('locked');
     qbody.classList.add('settled'); // кіру анимациясын тоқтатамыз
 
@@ -209,12 +363,17 @@
       run.streak = 0;
       run.wrong.push({ q, chosen: i, rightIdx });
       btns[rightIdx].classList.add('reveal-right');
-      verdict.innerHTML = `<span class="v bad"><span class="pill">0</span><span>Қате. Дұрыс жауап — <em>${LETTERS[rightIdx]}</em></span></span>`;
+      const why = i < 0 ? 'Уақыт бітті!' : 'Қате.';
+      verdict.innerHTML = `<span class="v bad"><span class="pill">0</span><span>${why} Дұрыс жауап — <em>${LETTERS[rightIdx]}</em></span></span>`;
     }
     setStreak(run.streak);
     $('#track-fill').style.width = `${((run.idx + 1) / run.list.length) * 100}%`;
     nextBtn.classList.remove('off');
     nextBtn.focus({ preventScroll: true });
+  }
+  function timeUp() {
+    if (!run || run.answered) return;
+    answer(-1);
   }
 
   function next() {
@@ -222,7 +381,7 @@
     if (!run.answered) {
       nextBtn.classList.remove('nope'); void nextBtn.offsetWidth; nextBtn.classList.add('nope');
       verdict.innerHTML = '<span class="v bad">Алдымен сұраққа жауап беріңіз</span>';
-      setTimeout(() => { if (!run.answered) verdict.innerHTML = HINT; }, 1600);
+      setTimeout(() => { if (run && !run.answered) verdict.innerHTML = HINT; }, 1600);
       return;
     }
     if (run.idx >= run.list.length - 1) return finish();
@@ -260,9 +419,12 @@
 
   /* ---------- Нәтиже ---------- */
   function finish() {
+    stopTimer();
     const total = run.list.length;
     const pct = Math.round((run.score / total) * 100);
     const secs = Math.round((Date.now() - run.started) / 1000);
+    const prev = store.get(run.subj.id);
+    if (!prev || pct > prev.pct) store.set(run.subj.id, { pct, n: total });
     transition('Нәтиже', () => {
       show('result');
       $('#r-frac').textContent = `${run.score} / ${total}`;
@@ -270,9 +432,10 @@
       $('#r-bad').textContent = total - run.score;
       $('#r-streak').textContent = run.best;
       $('#r-time').textContent = `${Math.floor(secs / 60)}:${pad(secs % 60)}`;
+      $('#r-kicker').textContent = `${run.subj.title} · аяқталды`;
 
       let title, text, color;
-      if (pct >= 90) { title = 'Керемет!'; text = 'Мәдениеттануды өте жақсы білесіз. Емтиханға дайынсыз — тек сенімділікті сақтаңыз.'; color = 'var(--ok)'; }
+      if (pct >= 90) { title = 'Керемет!'; text = 'Пәнді өте жақсы білесіз. Емтиханға дайынсыз — тек сенімділікті сақтаңыз.'; color = 'var(--ok)'; }
       else if (pct >= 70) { title = 'Жақсы нәтиже'; text = 'Негізгі тақырыптарды меңгергенсіз. Қате жауаптарды қарап шығып, тағы бір рет өтіңіз.'; color = 'var(--ok)'; }
       else if (pct >= 50) { title = 'Жаман емес'; text = 'Жартысынан көбін білесіз. «Қателерді қайта өту» батырмасымен әлсіз жерлерді бекітіңіз.'; color = 'var(--gold)'; }
       else { title = 'Тағы дайындалу керек'; text = 'Әзірге қателер көп. Дұрыс жауаптарды қарап шығып, тестті қайта бастаңыз — әр жолы жақсарады.'; color = 'var(--bad)'; }
@@ -292,7 +455,6 @@
       $('#review').classList.remove('open');
       buildReview();
     });
-    // перде ашылғаннан кейін санауыш
     setTimeout(() => {
       $('#g-fg').style.strokeDasharray = `${pct} 100`;
       countUp($('#r-pct'), pct, 1800);
@@ -311,22 +473,23 @@
   }
 
   function buildReview() {
-    const list = $('#review-list');
-    list.innerHTML = '';
+    const box = $('#review-list');
+    box.innerHTML = '';
     if (!run.wrong.length) {
-      list.innerHTML = '<div class="rv-empty">Қате жоқ — бәрі дұрыс!</div>';
+      box.innerHTML = '<div class="rv-empty">Қате жоқ — бәрі дұрыс!</div>';
       return;
     }
     run.wrong.forEach(({ q, chosen, rightIdx }) => {
       const d = document.createElement('div');
       d.className = 'rv';
-      d.innerHTML = `<div class="rv-q"><span>№${q.id}</span></div>
-        <div class="rv-a no"><b>${LETTERS[chosen]}</b><span></span></div>
+      d.innerHTML = `<div class="rv-q"><span>№${q.id}</span><span class="rv-qt"></span></div>
+        <div class="rv-a no"><b>${chosen < 0 ? '⏱' : LETTERS[chosen]}</b><span></span></div>
         <div class="rv-a yes"><b>${LETTERS[rightIdx]}</b><span></span></div>`;
-      $('.rv-q', d).append(q.q);
-      $('.no span', d).textContent = q.opts[chosen].text;
-      $('.yes span', d).textContent = q.opts[rightIdx].text;
-      list.appendChild(d);
+      rich($('.rv-qt', d), q.q);
+      if (chosen < 0) $('.no span', d).textContent = 'Уақыт бітті — жауап берілмеді';
+      else rich($('.no span', d), q.opts[chosen].text);
+      rich($('.yes span', d), q.opts[rightIdx].text);
+      box.appendChild(d);
     });
   }
 
@@ -335,11 +498,11 @@
   $('#retry-wrong').addEventListener('click', () => {
     if (busy || !run.wrong.length) return;
     const ids = new Set(run.wrong.map((w) => w.q.id));
-    startRun(ALL.filter((q) => ids.has(q.id)), 'Қателермен жұмыс');
+    startRun(run.subj.questions.filter((q) => ids.has(q.id)), 'Қателермен жұмыс');
   });
   $('#restart').addEventListener('click', () => {
     if (busy) return;
-    transition('', () => { show('intro'); run = null; });
+    transition('', () => { run = null; renderPick(); show('pick'); });
   });
 
   /* ---------- Пернетақта ---------- */
@@ -348,6 +511,12 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (current === 'intro' && e.key === 'Enter') { e.preventDefault(); $('#start').click(); return; }
+    if (current === 'pick') {
+      if (e.key === 'Enter') { e.preventDefault(); $('#go').click(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); selectSubject((settings.subject + 1) % SUBJECTS.length); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); selectSubject((settings.subject - 1 + SUBJECTS.length) % SUBJECTS.length); }
+      return;
+    }
     if (current === 'quiz') {
       if (k in KEYMAP && !run.answered) { answer(KEYMAP[k]); return; }
       if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }

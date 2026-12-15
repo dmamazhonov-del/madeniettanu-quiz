@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Мәдениеттану — тест</title>
+<title>Емтихан квизі</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23D4952A'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%231F1A17' stroke-width='4'/%3E%3Cpath d='M14 26 Q32 40 50 26 M14 38 Q32 24 50 38' fill='none' stroke='%231F1A17' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,55 +44,78 @@
   <!-- ============ 1. Басты бет ============ -->
   <section class="screen s-intro active" id="intro">
     <div class="intro-left">
-      <div class="kicker reveal" style="--d:.15s"><span class="dot"></span> Тест · 100 сұрақ · 5 нұсқа</div>
-      <h1 class="reveal" style="--d:.25s">Мәдениеттану</h1>
+      <div class="kicker reveal" style="--d:.15s"><span class="dot"></span> Тест · <span id="intro-meta">5 пән</span> · 5 нұсқа</div>
+      <h1 class="reveal" style="--d:.25s">Емтихан<br><em>квизі</em></h1>
       <svg class="underline" viewBox="0 0 520 30" preserveAspectRatio="none"><path pathLength="1" d="M4 20 C90 6 170 26 260 14 S430 4 516 18"/></svg>
-      <p class="lead reveal" style="--d:.45s">Мәдениет теориясы, өркениеттер, ойшылдар мен қазақ мәдениеті бойынша білімінді тексер. Жауап бермейінше келесі сұраққа өте алмайсың.</p>
+      <p class="lead reveal" style="--d:.45s">Пәнді таңда да, білімінді тексер. Әр сұраққа уақыт беріледі, жауап бермейінше келесі сұраққа өте алмайсың.</p>
 
-      <div class="setup reveal" style="--d:.6s">
-        <div class="setup-row">
-          <span class="setup-label">Сұрақ саны</span>
-          <div class="seg" id="count-seg" role="radiogroup">
-            <button data-n="10" role="radio">10</button>
-            <button data-n="25" role="radio">25</button>
-            <button data-n="50" role="radio">50</button>
-            <button data-n="100" role="radio" class="on">100</button>
-          </div>
-        </div>
-        <div class="setup-row">
-          <span class="setup-label">Сұрақ реті</span>
-          <div class="seg" id="order-seg" role="radiogroup">
-            <button data-o="seq" role="radio" class="on">Қатарынан</button>
-            <button data-o="rnd" role="radio">Аралас</button>
-          </div>
-        </div>
-      </div>
-
-      <button class="start reveal" id="start" style="--d:.75s">
+      <button class="start reveal" id="start" style="--d:.65s">
         <span>Бастау</span>
         <svg viewBox="0 0 40 20"><path d="M2 10 H36 M28 3 L36 10 L28 17"/></svg>
       </button>
-      <div class="intro-hint reveal" style="--d:.9s">немесе <kbd>Enter</kbd> басыңыз</div>
+      <div class="intro-hint reveal" style="--d:.8s">немесе <kbd>Enter</kbd> басыңыз</div>
     </div>
 
     <div class="intro-art">
       <div class="disc"></div>
       <svg class="ring-text" viewBox="0 0 400 400">
         <path id="circlePath" d="M200 200 m-170 0 a170 170 0 1 1 340 0 a170 170 0 1 1 -340 0" fill="none"/>
-        <text textLength="1060" lengthAdjust="spacing"><textPath href="#circlePath" textLength="1060" lengthAdjust="spacing">МӘДЕНИЕТ · ӨРКЕНИЕТ · ДӘСТҮР · ҚҰНДЫЛЫҚ · РУХАНИЯТ · ТАРИХ · ӨНЕР · </textPath></text>
+        <text textLength="1060" lengthAdjust="spacing"><textPath href="#circlePath" textLength="1060" lengthAdjust="spacing">БІЛІМ · ЕМТИХАН · ДАЙЫНДЫҚ · ЖАУАП · ҰПАЙ · УАҚЫТ · СЕНІМ · </textPath></text>
       </svg>
       <svg class="big-shanyrak" viewBox="-100 -100 200 200"><use href="#shanyrak" x="-100" y="-100" width="200" height="200"/></svg>
       <svg class="horn h1" viewBox="0 0 120 80"><use href="#horn"/></svg>
       <svg class="horn h2" viewBox="0 0 120 80"><use href="#horn"/></svg>
-      <div class="tag t1">Шпенглер</div>
-      <div class="tag t2">Әл-Фараби</div>
-      <div class="tag t3">Номадизм</div>
-      <div class="tag t4">Хейзинга</div>
+      <div class="tag t1"></div>
+      <div class="tag t2"></div>
+      <div class="tag t3"></div>
+      <div class="tag t4"></div>
     </div>
 
     <div class="intro-foot">
-      <span>Мәдениеттану пәні бойынша дайындық</span>
-      <span class="mono">01 → 100</span>
+      <span>1 курс · емтиханға дайындық</span>
+      <span class="mono" id="intro-total"></span>
+    </div>
+  </section>
+
+  <!-- ============ 1б. Пән таңдау ============ -->
+  <section class="screen s-pick" id="pick">
+    <div class="pick-left">
+      <div class="kicker reveal" style="--d:.1s"><span class="dot"></span> 1-қадам</div>
+      <h2 class="pick-title reveal" style="--d:.15s">Пәнді таңдаңыз</h2>
+      <ol class="subj-list" id="subj-list"></ol>
+    </div>
+    <div class="pick-right reveal" style="--d:.35s">
+      <div class="kicker"><span class="dot"></span> 2-қадам</div>
+      <div class="pick-subj" id="pick-subj"></div>
+      <p class="pick-desc" id="pick-desc"></p>
+      <div class="setup">
+        <div class="setup-row">
+          <span class="setup-label">Сұрақ саны</span>
+          <div class="seg" id="count-seg" role="radiogroup"></div>
+        </div>
+        <div class="setup-row">
+          <span class="setup-label">Сұрақ реті</span>
+          <div class="seg" id="order-seg" role="radiogroup">
+            <button data-v="seq" role="radio" class="on">Қатарынан</button>
+            <button data-v="rnd" role="radio">Аралас</button>
+          </div>
+        </div>
+        <div class="setup-row">
+          <span class="setup-label">Таймер</span>
+          <div class="seg" id="timer-seg" role="radiogroup">
+            <button data-v="on" role="radio" class="on">Қосулы</button>
+            <button data-v="off" role="radio">Өшірулі</button>
+          </div>
+        </div>
+      </div>
+      <p class="timer-note">Әр сұрақтың уақыты оның күрделілігіне қарай: жеңіл сұрақтарға аз, ұзын әрі есептік сұрақтарға көп.</p>
+      <div class="pick-actions">
+        <button class="start" id="go">
+          <span>Тестті бастау</span>
+          <svg viewBox="0 0 40 20"><path d="M2 10 H36 M28 3 L36 10 L28 17"/></svg>
+        </button>
+        <button class="btn ghost" id="pick-back">← Артқа</button>
+      </div>
     </div>
   </section>
 
@@ -101,7 +124,7 @@
     <header class="qbar">
       <div class="brand">
         <svg viewBox="-100 -100 200 200"><use href="#shanyrak" x="-100" y="-100" width="200" height="200"/></svg>
-        <span>Мәдениеттану</span>
+        <span id="brand-name">Мәдениеттану</span>
       </div>
       <div class="track"><i id="track-fill"></i></div>
       <div class="stats">
@@ -114,7 +137,11 @@
       <aside class="qnum">
         <div class="qnum-big" id="qnum">01</div>
         <div class="qnum-of">сұрақ <span id="qtotal">/ 100</span></div>
-        <svg class="qnum-horn" viewBox="0 0 120 80"><use href="#horn"/></svg>
+        <div class="timer" id="timer">
+          <svg viewBox="0 0 120 120"><circle class="t-bg" cx="60" cy="60" r="52"/><circle class="t-fg" id="t-fg" cx="60" cy="60" r="52" pathLength="100"/></svg>
+          <div class="t-num mono" id="t-num">30</div>
+        </div>
+        <div class="t-level" id="t-level"></div>
         <div class="qnum-src mono" id="qsrc">№ 1 құжатта</div>
       </aside>
       <div class="qmain">
@@ -135,7 +162,7 @@
   <!-- ============ 3. Нәтиже ============ -->
   <section class="screen s-result" id="result">
     <div class="res-left">
-      <div class="kicker">Тест аяқталды</div>
+      <div class="kicker" id="r-kicker">Тест аяқталды</div>
       <div class="gauge">
         <svg viewBox="0 0 200 200">
           <circle class="g-bg" cx="100" cy="100" r="86"/>
@@ -159,7 +186,7 @@
       <div class="res-actions">
         <button class="btn primary" id="retry-wrong">Қателерді қайта өту</button>
         <button class="btn" id="review-btn">Қателерді көру</button>
-        <button class="btn ghost" id="restart">Басты бетке</button>
+        <button class="btn ghost" id="restart">Пән таңдау</button>
       </div>
     </div>
 
@@ -181,7 +208,11 @@
   <div class="burst" id="burst"></div>
 </main>
 
-<script src="js/questions.js"></script>
+<script src="js/subjects/madeniettanu.js"></script>
+<script src="js/subjects/psychology.js"></script>
+<script src="js/subjects/finance.js"></script>
+<script src="js/subjects/law.js"></script>
+<script src="js/subjects/math.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
