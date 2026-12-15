@@ -1,0 +1,357 @@
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pad = (n) => String(n).padStart(2, '0');
+  const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const ALL = window.QUESTIONS.map((q, i) => ({ id: i + 1, q: q.q, o: q.o }));
+
+  const stage = $('#stage');
+  const screens = { intro: $('#intro'), quiz: $('#quiz'), result: $('#result') };
+
+  /* ---------- Сахнаны масштабтау ---------- */
+  // Альбомдық экранда 1280×720, телефонда (тік) 720×1280
+  function fit() {
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const portrait = vh > vw * 1.1;
+    const W = portrait ? 720 : 1280;
+    const H = portrait ? Math.max(1280, Math.round(720 * vh / vw)) : 720;
+    document.body.classList.toggle('portrait', portrait);
+    stage.style.width = W + 'px';
+    stage.style.height = H + 'px';
+    const s = Math.min(vw / W, vh / H);
+    stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+    stage.dataset.w = W;
+    stage.style.setProperty('--py', `${(H - (portrait ? 1280 : 720)) / 2}px`);
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  /* ---------- Күй ---------- */
+  const settings = { count: 100, order: 'seq' };
+  let run = null; // { list, idx, score, streak, best, answered, wrong[], started }
+  let current = 'intro';
+  let busy = false;
+
+  function shuffle(a) {
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // Нұсқаларды араластырамыз: құжатта дұрыс жауап әрқашан бірінші.
+  // «Барлық жауаптар дұрыс» сияқты нұсқалар соңында тұрады.
+  function prepare(q) {
+    const opts = q.o.map((text, i) => ({ text, right: i === 0 }));
+    const isMeta = (t) => /^(барлық|жоғарыдағы|барлығы|бәрі)/i.test(t.text.trim());
+    const meta = opts.filter(isMeta);
+    const rest = shuffle(opts.filter((o) => !isMeta(o)));
+    return { ...q, opts: rest.concat(meta) };
+  }
+
+  /* ---------- Экран ауыстыру: «перде» ---------- */
+  const curtain = $('#curtain');
+  const curtainLabel = $('#curtain-label');
+  const curtainSh = $('.curtain-sh');
+  const CLOSED = 'polygon(115% 0, 115% 0, 100% 100%, 100% 100%)';
+  const COVER = 'polygon(0% 0, 115% 0, 100% 100%, -15% 100%)';
+  const GONE = 'polygon(0% 0, 0% 0, -15% 100%, -15% 100%)';
+
+  async function transition(label, swap, fast = false) {
+    busy = true;
+    curtain.classList.add('busy');
+    curtainLabel.textContent = label || '';
+    const tIn = fast ? 360 : 520, tOut = fast ? 400 : 560;
+    curtainSh.animate(
+      [{ transform: 'rotate(-90deg) scale(.6)', opacity: 0 }, { transform: 'rotate(0) scale(1)', opacity: 1 }],
+      { duration: tIn + 120, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
+    );
+    await curtain.animate([{ clipPath: CLOSED }, { clipPath: COVER }],
+      { duration: tIn, easing: 'cubic-bezier(.77,0,.18,1)', fill: 'forwards' }).finished;
+    swap();
+    await wait(fast ? 90 : 220);
+    curtainSh.animate(
+      [{ transform: 'rotate(0) scale(1)', opacity: 1 }, { transform: 'rotate(90deg) scale(1.3)', opacity: 0 }],
+      { duration: tOut, easing: 'ease-in', fill: 'forwards' }
+    );
+    await curtain.animate([{ clipPath: COVER }, { clipPath: GONE }],
+      { duration: tOut, easing: 'cubic-bezier(.77,0,.18,1)', fill: 'forwards' }).finished;
+    curtain.classList.remove('busy');
+    busy = false;
+  }
+
+  function show(name) {
+    Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
+    current = name;
+  }
+
+  /* ---------- Басты бет ---------- */
+  function bindSeg(seg, key, attr, cast) {
+    seg.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      $$('button', seg).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+      settings[key] = cast(b.dataset[attr]);
+    });
+  }
+  bindSeg($('#count-seg'), 'count', 'n', Number);
+  bindSeg($('#order-seg'), 'order', 'o', String);
+
+  function startRun(questions, label) {
+    const list = questions.map(prepare);
+    run = { list, idx: 0, score: 0, streak: 0, best: 0, answered: false, wrong: [], started: Date.now() };
+    transition(label, () => {
+      show('quiz');
+      $('#score').textContent = '0';
+      setStreak(0);
+      renderQuestion();
+    });
+  }
+
+  $('#start').addEventListener('click', () => {
+    if (busy) return;
+    let qs = settings.order === 'rnd' ? shuffle(ALL) : ALL.slice();
+    qs = qs.slice(0, settings.count);
+    startRun(qs, 'Бастадық!');
+  });
+
+  /* ---------- Сұрақ ---------- */
+  const qbody = $('#qbody');
+  const optsEl = $('#opts');
+  const nextBtn = $('#next');
+  const verdict = $('#verdict');
+  const HINT = '<span class="v-hint">Бір нұсқаны таңдаңыз <span class="mono">(1–5 немесе A–E)</span></span>';
+
+  function renderQuestion() {
+    const q = run.list[run.idx];
+    const total = run.list.length;
+    run.answered = false;
+
+    const num = $('#qnum');
+    num.textContent = pad(run.idx + 1);
+    num.classList.toggle('long', run.idx + 1 >= 100);
+    $('#qtotal').textContent = `/ ${pad(total)}`;
+    $('#qsrc').textContent = `№ ${q.id} құжатта`;
+    $('#track-fill').style.width = `${(run.idx / total) * 100}%`;
+
+    // Мәтін ұзындығына қарай өлшем
+    const len = q.q.length + q.opts.reduce((s, o) => s + o.text.length, 0);
+    const longest = Math.max(...q.opts.map((o) => o.text.length));
+    const size = len > 380 || longest > 110 ? 's' : len > 250 || longest > 70 ? 'm' : '';
+    const qt = $('#qtext');
+    qt.className = 'qtext reveal-q ' + (q.q.length > 150 ? 's' : q.q.length > 90 ? 'm' : '');
+    qt.style.setProperty('--d', '.05s');
+    qt.textContent = q.q;
+    optsEl.className = 'opts ' + size;
+
+    optsEl.innerHTML = '';
+    q.opts.forEach((o, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.className = 'opt';
+      b.style.setProperty('--d', `${0.18 + i * 0.07}s`);
+      b.dataset.i = i;
+      b.innerHTML = `<span class="letter">${LETTERS[i]}</span><span class="txt"></span>
+        <svg class="mark" viewBox="0 0 28 28"><path d="${o.right ? 'M6 15 L12 21 L23 8' : 'M8 8 L20 20 M20 8 L8 20'}"/></svg>`;
+      $('.txt', b).textContent = o.text;
+      b.addEventListener('click', () => answer(i));
+      li.appendChild(b);
+      optsEl.appendChild(li);
+    });
+
+    verdict.innerHTML = HINT;
+    nextBtn.classList.add('off');
+    $('#next-label').textContent = run.idx === total - 1 ? 'Нәтиже' : 'Келесі';
+
+    qbody.classList.remove('in', 'settled');
+    void qbody.offsetWidth; // анимацияны қайта іске қосу
+    qbody.classList.add('in');
+  }
+
+  function setStreak(n) {
+    $('#streak-n').textContent = n;
+    $('#streak').classList.toggle('hot', n >= 3);
+  }
+
+  function answer(i) {
+    if (!run || run.answered || busy || current !== 'quiz') return;
+    const q = run.list[run.idx];
+    const btns = $$('.opt', optsEl);
+    if (i >= btns.length) return;
+    run.answered = true;
+    optsEl.classList.add('locked');
+    qbody.classList.add('settled'); // кіру анимациясын тоқтатамыз
+
+    const rightIdx = q.opts.findIndex((o) => o.right);
+    const ok = i === rightIdx;
+    btns.forEach((b, k) => {
+      if (k === rightIdx) b.classList.add('right');
+      if (k === i) b.classList.add('chosen');
+      if (k === i && !ok) b.classList.add('wrong');
+      if (k !== i && k !== rightIdx) b.classList.add('dim');
+    });
+
+    if (ok) {
+      run.score++;
+      run.streak++;
+      run.best = Math.max(run.best, run.streak);
+      const sc = $('#score');
+      sc.textContent = run.score;
+      sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
+      burst(btns[i]);
+      const praise = ['Дұрыс!', 'Керемет!', 'Тамаша!', 'Дәл таптыңыз!', 'Жарайсыз!'];
+      const word = run.streak >= 3 ? `Қатарынан ${run.streak}!` : praise[Math.floor(Math.random() * praise.length)];
+      verdict.innerHTML = `<span class="v ok"><span class="pill">+1</span> ${word}</span>`;
+    } else {
+      run.streak = 0;
+      run.wrong.push({ q, chosen: i, rightIdx });
+      btns[rightIdx].classList.add('reveal-right');
+      verdict.innerHTML = `<span class="v bad"><span class="pill">0</span><span>Қате. Дұрыс жауап — <em>${LETTERS[rightIdx]}</em></span></span>`;
+    }
+    setStreak(run.streak);
+    $('#track-fill').style.width = `${((run.idx + 1) / run.list.length) * 100}%`;
+    nextBtn.classList.remove('off');
+    nextBtn.focus({ preventScroll: true });
+  }
+
+  function next() {
+    if (!run || busy || current !== 'quiz') return;
+    if (!run.answered) {
+      nextBtn.classList.remove('nope'); void nextBtn.offsetWidth; nextBtn.classList.add('nope');
+      verdict.innerHTML = '<span class="v bad">Алдымен сұраққа жауап беріңіз</span>';
+      setTimeout(() => { if (!run.answered) verdict.innerHTML = HINT; }, 1600);
+      return;
+    }
+    if (run.idx >= run.list.length - 1) return finish();
+    run.idx++;
+    optsEl.classList.remove('locked');
+    transition(`№ ${pad(run.idx + 1)}`, renderQuestion, true);
+  }
+  nextBtn.addEventListener('click', next);
+
+  /* ---------- Бөлшектер ---------- */
+  function burst(el) {
+    const box = $('#burst');
+    const sr = stage.getBoundingClientRect();
+    const scale = sr.width / Number(stage.dataset.w);
+    const r = el.getBoundingClientRect();
+    const cx = (r.left - sr.left + 40 * scale) / scale;
+    const cy = (r.top - sr.top + r.height / 2) / scale;
+    const colors = ['#D4952A', '#3D7A4F', '#1F4A75', '#B83A2B', '#1F1A17'];
+    for (let k = 0; k < 22; k++) {
+      const p = document.createElement('i');
+      const a = Math.random() * Math.PI * 2;
+      const d = 60 + Math.random() * 110;
+      p.style.left = cx + 'px';
+      p.style.top = cy + 'px';
+      p.style.background = colors[k % colors.length];
+      p.style.setProperty('--x', `${Math.cos(a) * d}px`);
+      p.style.setProperty('--y', `${Math.sin(a) * d - 30}px`);
+      p.style.setProperty('--r', `${Math.random() * 540 - 270}deg`);
+      if (k % 3 === 0) p.style.borderRadius = '50%';
+      if (k % 4 === 1) { p.style.width = '4px'; p.style.height = '14px'; }
+      box.appendChild(p);
+      setTimeout(() => p.remove(), 1000);
+    }
+  }
+
+  /* ---------- Нәтиже ---------- */
+  function finish() {
+    const total = run.list.length;
+    const pct = Math.round((run.score / total) * 100);
+    const secs = Math.round((Date.now() - run.started) / 1000);
+    transition('Нәтиже', () => {
+      show('result');
+      $('#r-frac').textContent = `${run.score} / ${total}`;
+      $('#r-ok').textContent = run.score;
+      $('#r-bad').textContent = total - run.score;
+      $('#r-streak').textContent = run.best;
+      $('#r-time').textContent = `${Math.floor(secs / 60)}:${pad(secs % 60)}`;
+
+      let title, text, color;
+      if (pct >= 90) { title = 'Керемет!'; text = 'Мәдениеттануды өте жақсы білесіз. Емтиханға дайынсыз — тек сенімділікті сақтаңыз.'; color = 'var(--ok)'; }
+      else if (pct >= 70) { title = 'Жақсы нәтиже'; text = 'Негізгі тақырыптарды меңгергенсіз. Қате жауаптарды қарап шығып, тағы бір рет өтіңіз.'; color = 'var(--ok)'; }
+      else if (pct >= 50) { title = 'Жаман емес'; text = 'Жартысынан көбін білесіз. «Қателерді қайта өту» батырмасымен әлсіз жерлерді бекітіңіз.'; color = 'var(--gold)'; }
+      else { title = 'Тағы дайындалу керек'; text = 'Әзірге қателер көп. Дұрыс жауаптарды қарап шығып, тестті қайта бастаңыз — әр жолы жақсарады.'; color = 'var(--bad)'; }
+      $('#r-title').textContent = title;
+      $('#r-text').textContent = text;
+
+      const fg = $('#g-fg');
+      fg.style.transition = 'none';
+      fg.style.strokeDasharray = '0 100';
+      fg.style.stroke = color;
+      void fg.getBoundingClientRect();
+      fg.style.transition = '';
+
+      const hasWrong = run.wrong.length > 0;
+      $('#retry-wrong').hidden = !hasWrong;
+      $('#review-btn').hidden = !hasWrong;
+      $('#review').classList.remove('open');
+      buildReview();
+    });
+    // перде ашылғаннан кейін санауыш
+    setTimeout(() => {
+      $('#g-fg').style.strokeDasharray = `${pct} 100`;
+      countUp($('#r-pct'), pct, 1800);
+    }, 900);
+  }
+
+  function countUp(el, to, ms) {
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms);
+      const e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      el.textContent = Math.round(to * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function buildReview() {
+    const list = $('#review-list');
+    list.innerHTML = '';
+    if (!run.wrong.length) {
+      list.innerHTML = '<div class="rv-empty">Қате жоқ — бәрі дұрыс!</div>';
+      return;
+    }
+    run.wrong.forEach(({ q, chosen, rightIdx }) => {
+      const d = document.createElement('div');
+      d.className = 'rv';
+      d.innerHTML = `<div class="rv-q"><span>№${q.id}</span></div>
+        <div class="rv-a no"><b>${LETTERS[chosen]}</b><span></span></div>
+        <div class="rv-a yes"><b>${LETTERS[rightIdx]}</b><span></span></div>`;
+      $('.rv-q', d).append(q.q);
+      $('.no span', d).textContent = q.opts[chosen].text;
+      $('.yes span', d).textContent = q.opts[rightIdx].text;
+      list.appendChild(d);
+    });
+  }
+
+  $('#review-btn').addEventListener('click', () => $('#review').classList.add('open'));
+  $('#review-close').addEventListener('click', () => $('#review').classList.remove('open'));
+  $('#retry-wrong').addEventListener('click', () => {
+    if (busy || !run.wrong.length) return;
+    const ids = new Set(run.wrong.map((w) => w.q.id));
+    startRun(ALL.filter((q) => ids.has(q.id)), 'Қателермен жұмыс');
+  });
+  $('#restart').addEventListener('click', () => {
+    if (busy) return;
+    transition('', () => { show('intro'); run = null; });
+  });
+
+  /* ---------- Пернетақта ---------- */
+  const KEYMAP = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, a: 0, b: 1, c: 2, d: 3, e: 4, ф: 0, и: 1, с: 2, в: 3, у: 4 };
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (current === 'intro' && e.key === 'Enter') { e.preventDefault(); $('#start').click(); return; }
+    if (current === 'quiz') {
+      if (k in KEYMAP && !run.answered) { answer(KEYMAP[k]); return; }
+      if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+    }
+    if (current === 'result' && e.key === 'Escape') $('#review').classList.remove('open');
+  });
+})();
