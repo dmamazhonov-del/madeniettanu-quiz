@@ -183,27 +183,70 @@
     const b = store.get(s.id);
     return b ? `${b.pct}%` : '';
   }
+  // Топтар: бірнеше пән бір батырманың ішінде (мысалы, «Пәнаралық»)
+  const GROUPS = window.SUBJECT_GROUPS || [];
+  const idxOf = (id) => SUBJECTS.findIndex((s) => s.id === id);
+  let group = null;       // ашық тұрған топ (null — негізгі тізім)
+  let groupFocus = null;  // негізгі тізімде пернетақтамен белгіленген топ
+  const pickSection = $('#pick');
+
+  // Қазір экрандағы жолдар: пән ({ i }) немесе топ ({ g })
+  function pickItems() {
+    if (group) return group.subjects.map((id) => ({ i: idxOf(id) }));
+    const hidden = new Set(GROUPS.flatMap((g) => g.only));
+    return SUBJECTS.map((s, i) => ({ i })).filter(({ i }) => !hidden.has(SUBJECTS[i].id)).concat(GROUPS.map((g) => ({ g })));
+  }
   function renderPick() {
     list.innerHTML = '';
-    SUBJECTS.forEach((s, i) => {
+    const items = pickItems();
+    const inView = items.some((it) => it.i === settings.subject);
+    if (!inView && !groupFocus) settings.subject = items[0].i;
+    $('#pick-title').textContent = group ? group.title[lang] : T('pickTitle');
+    items.forEach(({ i, g }, k) => {
+      const s = SUBJECTS[i];
       const li = document.createElement('li');
       const b = document.createElement('button');
-      b.className = 'subj' + (i === settings.subject ? ' on' : '');
-      b.style.setProperty('--d', `${0.2 + i * 0.07}s`);
-      b.innerHTML = `<span class="s-n">${pad(i + 1)}</span><span class="s-t"><span class="s-name"></span><span class="s-c">${T('qCount', s.questions.length)}</span></span><span class="s-best"></span>`;
-      $('.s-best', b).title = T('best');
-      $('.s-name', b).textContent = sTitle(s);
-      $('.s-best', b).textContent = bestLabel(s);
-      b.addEventListener('click', () => selectSubject(i));
+      b.className = 'subj' + (g ? ' group' : '');
+      if (g) b.dataset.g = g.id; else b.dataset.i = i;
+      b.style.setProperty('--d', `${0.2 + k * 0.07}s`);
+      const sub = g ? T('groupCount', g.subjects.length) : T('qCount', s.questions.length);
+      b.innerHTML = `<span class="s-n">${pad(k + 1)}</span><span class="s-t"><span class="s-name"></span><span class="s-c">${sub}</span></span><span class="s-best"></span>`;
+      $('.s-name', b).textContent = g ? g.title[lang] : sTitle(s);
+      if (g) $('.s-best', b).textContent = '→';
+      else { $('.s-best', b).title = T('best'); $('.s-best', b).textContent = bestLabel(s); }
+      b.addEventListener('click', () => (g ? openGroup(g) : selectSubject(i)));
       li.append(b);
       list.append(li);
     });
-    selectSubject(settings.subject, true);
+    if (groupFocus) focusGroup(groupFocus); else selectSubject(settings.subject, true);
+  }
+  function openGroup(g) {
+    if (busy) return;
+    transition(g.title[lang], () => { group = g; groupFocus = null; renderPick(); }, true);
+  }
+  // Топ белгіленгенде оң жақта баптаулардың орнына топ сипаттамасы тұрады
+  function focusGroup(g) {
+    groupFocus = g;
+    pickSection.classList.add('on-group');
+    $$('.subj', list).forEach((b) => b.classList.toggle('on', b.dataset.g === g.id));
+    $('#pick-subj').textContent = g.title[lang];
+    $('#pick-desc').textContent = g.desc[lang];
+    $('#go-label').textContent = T('open');
+  }
+  function movePick(step) {
+    const items = pickItems();
+    const cur = items.findIndex((it) => (groupFocus ? it.g === groupFocus : it.i === settings.subject));
+    const it = items[(cur + step + items.length) % items.length];
+    if (it.g) focusGroup(it.g); else selectSubject(it.i);
+    $('.subj.on', list)?.scrollIntoView({ block: 'nearest' });
   }
   function selectSubject(i, initial = false) {
     settings.subject = i;
+    groupFocus = null;
+    pickSection.classList.remove('on-group');
+    $('#go-label').textContent = T('go');
     const s = SUBJECTS[i];
-    $$('.subj', list).forEach((b, k) => b.classList.toggle('on', k === i));
+    $$('.subj', list).forEach((b) => b.classList.toggle('on', b.dataset.i === String(i)));
     const name = $('#pick-subj');
     name.textContent = sTitle(s);
     if (!initial) { name.classList.remove('swap'); void name.offsetWidth; name.classList.add('swap'); }
@@ -233,7 +276,11 @@
   bindSeg($('#count-seg'), (v) => { settings.count = Number(v); });
   bindSeg($('#order-seg'), (v) => { settings.order = v; });
   bindSeg($('#timer-seg'), (v) => { settings.timer = v === 'on'; });
-  $('#pick-back').addEventListener('click', () => { if (!busy) transition('', () => show('intro')); });
+  $('#pick-back').addEventListener('click', () => {
+    if (busy) return;
+    if (group) transition('', () => { groupFocus = group; group = null; renderPick(); }, true);
+    else transition('', () => show('intro'));
+  });
 
   function startRun(questions, label) {
     const subj = SUBJECTS[settings.subject];
@@ -251,6 +298,7 @@
 
   $('#go').addEventListener('click', () => {
     if (busy) return;
+    if (groupFocus) { openGroup(groupFocus); return; }
     const subj = SUBJECTS[settings.subject];
     let qs = settings.order === 'rnd' ? shuffle(subj.questions) : subj.questions.slice();
     qs = qs.slice(0, settings.count);
@@ -581,8 +629,9 @@
     if (current === 'intro' && e.key === 'Enter') { e.preventDefault(); $('#start').click(); return; }
     if (current === 'pick') {
       if (e.key === 'Enter') { e.preventDefault(); $('#go').click(); }
-      if (e.key === 'ArrowDown') { e.preventDefault(); selectSubject((settings.subject + 1) % SUBJECTS.length); }
-      if (e.key === 'ArrowUp') { e.preventDefault(); selectSubject((settings.subject - 1 + SUBJECTS.length) % SUBJECTS.length); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); movePick(1); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); movePick(-1); }
+      if (e.key === 'Escape') { e.preventDefault(); $('#pick-back').click(); }
       return;
     }
     if (current === 'quiz') {

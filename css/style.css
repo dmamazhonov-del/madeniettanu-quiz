@@ -434,6 +434,21 @@ h1 em { font-style: italic; color: var(--blue); }
 .subj.on .s-n { color: var(--gold); }
 .subj.on .s-best { background: var(--gold); color: var(--ink); }
 
+/* «Пәнаралық» тобы */
+.s-pick.on-group .setup, .s-pick.on-group .timer-note { display: none; }
+.subj.group { border-style: dashed; }
+.subj.group .s-best { background: var(--gold); color: var(--ink); }
+
+/* Пәндер бір экранға сыюы үшін ықшам тізім (альбомдық) */
+body:not(.portrait) .pick-left { top: 44px; bottom: 24px; }
+body:not(.portrait) .pick-title { font-size: 52px; margin: 10px 0 14px; }
+body:not(.portrait) .subj-list { gap: 8px; }
+body:not(.portrait) .subj { padding: 7px 16px; border-radius: 12px; box-shadow: 3px 3px 0 var(--ink); }
+body:not(.portrait) .subj.on { box-shadow: 3px 3px 0 var(--gold); }
+body:not(.portrait) .subj .s-n { font-size: 28px; }
+body:not(.portrait) .subj .s-t { font-size: 16px; line-height: 1.2; }
+body:not(.portrait) .subj .s-c { font-size: 12px; margin-top: 1px; }
+
 .pick-right {
   position: absolute; right: 70px; top: 64px; width: 520px;
   border-left: 2px solid var(--ink); padding-left: 44px;
@@ -498,6 +513,7 @@ h1 em { font-style: italic; color: var(--blue); }
 .portrait .pick-left { left: 48px; right: 48px; top: calc(40px + var(--py, 0px) * .3); bottom: auto; width: auto; max-height: 640px; }
 .portrait .pick-title { font-size: 60px; }
 .portrait .subj .s-t { font-size: 21px; }
+.portrait .subj { padding-top: 10px; padding-bottom: 10px; }
 .portrait .pick-right { left: 48px; right: 48px; width: auto; top: auto; bottom: calc(40px + var(--py, 0px) * .3); border-left: 0; border-top: 2px solid var(--ink); padding: 22px 0 0; }
 .portrait .pick-subj { font-size: 40px; min-height: 0; }
 .portrait .seg button { padding: 11px 18px; font-size: 17px; }

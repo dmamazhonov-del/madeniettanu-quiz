@@ -49,7 +49,7 @@
   <!-- ============ 1. Басты бет ============ -->
   <section class="screen s-intro active" id="intro">
     <div class="intro-left">
-      <div class="kicker reveal" style="--d:.15s"><span class="dot"></span> <span data-i18n="test">Тест</span> · <span id="intro-meta">5 пән</span> · <span data-i18n="fiveOpts">5 нұсқа</span></div>
+      <div class="kicker reveal" style="--d:.15s"><span class="dot"></span> <span data-i18n="test">Тест</span> · <span id="intro-meta">8 пән</span> · <span data-i18n="fiveOpts">5 нұсқа</span></div>
       <h1 class="reveal" style="--d:.25s" data-i18n-html="h1">Емтихан<br><em>квизі</em></h1>
       <svg class="underline" viewBox="0 0 520 30" preserveAspectRatio="none"><path pathLength="1" d="M4 20 C90 6 170 26 260 14 S430 4 516 18"/></svg>
       <p class="lead reveal" style="--d:.45s" data-i18n="lead">Пәнді таңда да, білімінді тексер. Әр сұраққа уақыт беріледі, жауап бермейінше келесі сұраққа өте алмайсың.</p>
@@ -86,7 +86,7 @@
   <section class="screen s-pick" id="pick">
     <div class="pick-left">
       <div class="kicker reveal" style="--d:.1s"><span class="dot"></span> <span data-i18n="step1">1-қадам</span></div>
-      <h2 class="pick-title reveal" style="--d:.15s" data-i18n="pickTitle">Пәнді таңдаңыз</h2>
+      <h2 class="pick-title reveal" style="--d:.15s" id="pick-title">Пәнді таңдаңыз</h2>
       <ol class="subj-list" id="subj-list"></ol>
     </div>
     <div class="pick-right reveal" style="--d:.35s">
@@ -116,7 +116,7 @@
       <p class="timer-note" data-i18n="timerNote">Әр сұрақтың уақыты оның күрделілігіне қарай: жеңіл сұрақтарға аз, ұзын әрі есептік сұрақтарға көп.</p>
       <div class="pick-actions">
         <button class="start" id="go">
-          <span data-i18n="go">Тестті бастау</span>
+          <span id="go-label">Тестті бастау</span>
           <svg viewBox="0 0 40 20"><path d="M2 10 H36 M28 3 L36 10 L28 17"/></svg>
         </button>
         <button class="btn ghost" id="pick-back" data-i18n="back">← Артқа</button>
@@ -218,11 +218,18 @@
 <script src="js/subjects/finance.js"></script>
 <script src="js/subjects/law.js"></script>
 <script src="js/subjects/math.js"></script>
+<script src="js/subjects/finance2.js"></script>
+<script src="js/subjects/ecology.js"></script>
+<script src="js/subjects/economics.js"></script>
+<script src="js/subjects/groups.js"></script>
 <script src="js/i18n/ru.madeniettanu.js"></script>
 <script src="js/i18n/ru.psychology.js"></script>
 <script src="js/i18n/ru.finance.js"></script>
 <script src="js/i18n/ru.law.js"></script>
 <script src="js/i18n/ru.math.js"></script>
+<script src="js/i18n/ru.finance2.js"></script>
+<script src="js/i18n/ru.ecology.js"></script>
+<script src="js/i18n/ru.economics.js"></script>
 <script src="js/i18n/ui.js"></script>
 <script src="js/app.js"></script>
 </body>
